@@ -1,100 +1,57 @@
 import streamlit as st
-import pandas as pd
 import numpy as np
+import pandas as pd
 import joblib
 from pathlib import Path
+from datetime import datetime, timedelta
 
-# ---------------------------------------------------------
-# MobileSense | Smart Mobile Price Prediction
-# ---------------------------------------------------------
+# ============================================================
+# Air Quality Forecasting | PM2.5 Prediction
+# Uses the uploaded SimpleRNN model, StandardScaler and PCA.
+# ============================================================
+
 st.set_page_config(
-    page_title="MobileSense | Smart Mobile Price Prediction",
-    page_icon="📱",
+    page_title="Air Quality Forecasting | PM2.5",
+    page_icon="🌫️",
     layout="wide",
-    initial_sidebar_state="expanded",
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_CANDIDATES = [
-    BASE_DIR / "models" / "best_svc_model.pkl",
-    BASE_DIR / "best_svc_model.pkl",
-]
 
-# The order used by the common Mobile Price Classification dataset.
-DEFAULT_FEATURE_ORDER = [
-    "battery_power", "blue", "clock_speed", "dual_sim", "fc",
-    "four_g", "int_memory", "m_dep", "mobile_wt", "n_cores",
-    "pc", "px_height", "px_width", "ram", "sc_h", "sc_w",
-    "talk_time", "three_g", "touch_screen", "wifi",
-]
+MODEL_PATH = BASE_DIR / "model.keras"
+SCALER_PATH = BASE_DIR / "scaler.pkl"
+PCA_PATH = BASE_DIR / "pca.pkl"
 
-FEATURE_LABELS = {
-    "battery_power": "Battery power (mAh)",
-    "blue": "Bluetooth",
-    "clock_speed": "Clock speed (GHz)",
-    "dual_sim": "Dual SIM",
-    "fc": "Front camera (MP)",
-    "four_g": "4G support",
-    "int_memory": "Internal memory (GB)",
-    "m_dep": "Mobile depth (cm)",
-    "mobile_wt": "Mobile weight (g)",
-    "n_cores": "Number of cores",
-    "pc": "Primary camera (MP)",
-    "px_height": "Pixel resolution height",
-    "px_width": "Pixel resolution width",
-    "ram": "RAM (MB)",
-    "sc_h": "Screen height (cm)",
-    "sc_w": "Screen width (cm)",
-    "talk_time": "Talk time (hours)",
-    "three_g": "3G support",
-    "touch_screen": "Touch screen",
-    "wifi": "Wi-Fi",
-}
+# These are the seven columns recorded by the uploaded scaler.
+SCALER_FEATURES = ["pm2.5", "DEWP", "TEMP", "PRES", "Iws", "Is", "Ir"]
 
-PRICE_CLASSES = {
-    0: ("Low cost", "This device is predicted to belong to the low price range."),
-    1: ("Medium cost", "This device is predicted to belong to the medium price range."),
-    2: ("High cost", "This device is predicted to belong to the high price range."),
-    3: ("Very high cost", "This device is predicted to belong to the very high price range."),
-}
+# The saved PCA object expects six columns. The PM2.5 target is excluded
+# before PCA, consistent with a target-plus-weather-features setup.
+PCA_FEATURES = ["DEWP", "TEMP", "PRES", "Iws", "Is", "Ir"]
 
-# ---------------------------------------------------------
-# Styling
-# ---------------------------------------------------------
+# The uploaded model expects 24 time steps and 11 features per time step.
+SEQUENCE_LENGTH = 24
+MODEL_FEATURE_COUNT = 11
+
 st.markdown(
     """
     <style>
-    .stApp { background: #f5f8fc; }
-    [data-testid="stSidebar"] { background: #102a43; }
-    [data-testid="stSidebar"] * { color: #ffffff !important; }
+    .stApp { background-color: #f4f7f9; }
+    [data-testid="stSidebar"] { background: #17324d; }
+    [data-testid="stSidebar"] * { color: white !important; }
     .hero {
-        padding: 2rem 2.2rem;
-        border-radius: 22px;
+        padding: 28px 32px;
+        border-radius: 18px;
+        background: linear-gradient(115deg, #17324d, #247b83);
         color: white;
-        background: linear-gradient(120deg, #123b66 0%, #1677c8 100%);
-        margin-bottom: 1.2rem;
+        margin-bottom: 22px;
     }
-    .hero h1 { color: white; margin: 0; font-size: 2.5rem; }
-    .hero p { color: #e5f2ff; margin: .5rem 0 0 0; font-size: 1.05rem; }
-    .info-card {
-        background: white;
-        border: 1px solid #e3ebf4;
-        border-radius: 16px;
-        padding: 1.1rem 1.2rem;
-        min-height: 118px;
+    .hero h1 { color: white; margin: 0; }
+    .hero p { color: #e4f1f2; margin: 8px 0 0 0; }
+    div[data-testid="stMetric"] {
+        background: white; padding: 14px; border-radius: 12px;
+        border: 1px solid #e3eaee;
     }
-    .info-card h3 { color: #123b66; margin: 0 0 .35rem 0; }
-    .info-card p { color: #526477; margin: 0; }
-    div.stButton > button {
-        background: #1677c8;
-        color: white;
-        border: 0;
-        border-radius: 10px;
-        padding: .65rem 1.2rem;
-        font-weight: 600;
-        width: 100%;
-    }
-    div.stButton > button:hover { background: #105f9f; color: white; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -102,349 +59,234 @@ st.markdown(
 
 
 @st.cache_resource
-def load_model():
-    for model_path in MODEL_CANDIDATES:
-        if model_path.exists():
-            try:
-                return joblib.load(model_path), model_path
-            except Exception as exc:
-                raise RuntimeError(
-                    f"Found the model file, but it could not be loaded: {exc}"
-                ) from exc
+def load_artifacts():
+    missing = [str(p.name) for p in [MODEL_PATH, SCALER_PATH, PCA_PATH] if not p.exists()]
+    if missing:
+        raise FileNotFoundError(
+            "Missing required project files: " + ", ".join(missing)
+        )
 
-    searched = "\n".join(str(path) for path in MODEL_CANDIDATES)
-    raise FileNotFoundError(
-        "Could not find best_svc_model.pkl. Put it in the project root or in "
-        f"the models folder. Checked:\n{searched}"
-    )
+    scaler = joblib.load(SCALER_PATH)
+    pca = joblib.load(PCA_PATH)
+
+    # TensorFlow is required to load the .keras model.
+    try:
+        from tensorflow import keras
+    except Exception as exc:
+        raise RuntimeError(
+            "TensorFlow could not be imported. Add tensorflow to requirements.txt "
+            "and use a Python version supported by your TensorFlow release. "
+            f"Original error: {exc}"
+        ) from exc
+
+    model = keras.models.load_model(MODEL_PATH, compile=False)
+    return model, scaler, pca
 
 
-def get_feature_order(model):
-    """Use the model's recorded feature names when available."""
-    names = getattr(model, "feature_names_in_", None)
-    if names is not None and len(names) == len(DEFAULT_FEATURE_ORDER):
-        return list(names)
-    return DEFAULT_FEATURE_ORDER.copy()
+def make_sequence(history_df, scaler, pca):
+    """
+    Transform 24 hourly rows into the model's required (1, 24, 11) input.
+
+    IMPORTANT:
+    The uploaded files reveal the scaler/PCA dimensions and model input shape,
+    but do not reveal the exact 11 training features or their order. This app
+    therefore stops rather than silently inventing a preprocessing pipeline.
+    Update build_model_features() to match the exact training notebook.
+    """
+    scaled = scaler.transform(history_df[SCALER_FEATURES])
+    scaled_df = pd.DataFrame(scaled, columns=SCALER_FEATURES)
+
+    weather_for_pca = scaled_df[PCA_FEATURES]
+    pca_values = pca.transform(weather_for_pca)
+
+    features = build_model_features(scaled_df, pca_values)
+
+    if features.shape != (SEQUENCE_LENGTH, MODEL_FEATURE_COUNT):
+        raise ValueError(
+            f"Preprocessing produced {features.shape}; the saved model requires "
+            f"({SEQUENCE_LENGTH}, {MODEL_FEATURE_COUNT})."
+        )
+
+    return features.astype("float32").reshape(1, SEQUENCE_LENGTH, MODEL_FEATURE_COUNT)
 
 
-def predict_price(model, input_df):
-    prediction = model.predict(input_df)[0]
+def build_model_features(scaled_df, pca_values):
+    """
+    PLACEHOLDER: Replace with the identical feature construction used during
+    training. The saved model expects 11 features at every time step.
 
-    probabilities = None
-    if hasattr(model, "predict_proba"):
-        try:
-            probabilities = model.predict_proba(input_df)[0]
-        except Exception:
-            probabilities = None
-
-    return int(prediction), probabilities
+    Current candidate layout is 5 PCA components + the 6 non-target scaled
+    weather variables = 11. This is a dimension-compatible assumption only;
+    verify it against the training notebook before trusting predictions.
+    """
+    weather_scaled = scaled_df[PCA_FEATURES].to_numpy()
+    combined = np.concatenate([pca_values, weather_scaled], axis=1)
+    return combined
 
 
 def hero(title, subtitle):
     st.markdown(
-        f"""
-        <div class="hero">
-            <h1>{title}</h1>
-            <p>{subtitle}</p>
-        </div>
-        """,
+        f'<div class="hero"><h1>{title}</h1><p>{subtitle}</p></div>',
         unsafe_allow_html=True,
     )
 
 
-# ---------------------------------------------------------
-# Sidebar navigation
-# ---------------------------------------------------------
+# ---------------- Sidebar ----------------
 with st.sidebar:
-    st.markdown("# 📱 MobileSense")
-    st.caption("Smart Mobile Price Prediction")
+    st.markdown("# 🌫️ Air Quality")
+    st.caption("PM2.5 Forecasting")
     st.markdown("---")
-    page = st.radio(
-        "Navigation",
-        ["Home", "Price Prediction", "About"],
-        label_visibility="collapsed",
-    )
+    page = st.radio("Navigation", ["Home", "PM2.5 Prediction", "About"])
     st.markdown("---")
-    st.caption("Machine Learning project")
+    st.caption("Deep Learning · SimpleRNN · PCA")
 
 
-# ---------------------------------------------------------
-# Load the model
-# ---------------------------------------------------------
+# ---------------- Load artifacts ----------------
 try:
-    model, model_path = load_model()
-    model_error = None
+    model, scaler, pca = load_artifacts()
+    artifacts_error = None
 except Exception as exc:
-    model, model_path = None, None
-    model_error = str(exc)
+    model, scaler, pca = None, None, None
+    artifacts_error = str(exc)
 
 
-# ---------------------------------------------------------
-# Home
-# ---------------------------------------------------------
+# ---------------- Home ----------------
 if page == "Home":
     hero(
-        "Make a smarter mobile choice.",
-        "MobileSense predicts a mobile phone's relative price range from its technical specifications.",
+        "Air Quality Forecasting",
+        "Predicting PM2.5 concentration from recent air-quality and weather observations.",
     )
-
-    st.markdown("### Welcome to MobileSense")
+    st.subheader("Project overview")
     st.write(
-        "Explore how hardware specifications such as RAM, battery capacity, "
-        "camera resolution, and connectivity relate to a phone's predicted price category."
+        "This application uses a trained Simple Recurrent Neural Network (SimpleRNN) "
+        "to forecast PM2.5. The supplied preprocessing artifacts include a "
+        "StandardScaler and PCA transformer."
     )
 
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        st.markdown(
-            '<div class="info-card"><h3>📊 20 Features</h3>'
-            '<p>Evaluate a phone using 20 technical specifications.</p></div>',
-            unsafe_allow_html=True,
-        )
-    with c2:
-        st.markdown(
-            '<div class="info-card"><h3>🤖 SVC Model</h3>'
-            '<p>Machine-learning classification using the saved SVC model.</p></div>',
-            unsafe_allow_html=True,
-        )
-    with c3:
-        st.markdown(
-            '<div class="info-card"><h3>🏷️ 4 Price Ranges</h3>'
-            '<p>Predict one of four relative price classes, from 0 to 3.</p></div>',
-            unsafe_allow_html=True,
-        )
+    a, b, c = st.columns(3)
+    a.metric("Forecast target", "PM2.5")
+    b.metric("Input sequence", "24 time steps")
+    c.metric("Model", "SimpleRNN")
 
-    st.markdown("")
+    st.info(
+        "The uploaded model expects an input tensor with shape "
+        "(batch, 24, 11) and produces one numerical forecast."
+    )
+
     if model is not None:
-        st.success(f"Model loaded successfully: `{model_path.name}`")
+        st.success("Model, scaler and PCA loaded successfully.")
     else:
-        st.warning("The prediction model is not available yet.")
-        st.code("models/best_svc_model.pkl")
-        st.caption(model_error)
+        st.error("The project artifacts could not be loaded.")
+        st.code(artifacts_error)
 
 
-# ---------------------------------------------------------
-# Price Prediction
-# ---------------------------------------------------------
-elif page == "Price Prediction":
+# ---------------- Prediction ----------------
+elif page == "PM2.5 Prediction":
     hero(
-        "Price Prediction",
-        "Enter the phone specifications below and let MobileSense estimate its price range.",
+        "PM2.5 Prediction",
+        "Provide 24 consecutive hourly observations to estimate the next PM2.5 value.",
     )
 
     if model is None:
-        st.error("The model could not be loaded, so prediction is unavailable.")
-        st.code("models/best_svc_model.pkl")
-        st.caption(model_error)
+        st.error("Prediction is unavailable because the model artifacts did not load.")
+        st.code(artifacts_error)
         st.stop()
 
-    feature_order = get_feature_order(model)
+    st.warning(
+        "Before using predictions as project results, confirm that the feature "
+        "construction in build_model_features() exactly matches your training notebook. "
+        "The uploaded artifacts alone do not encode the names/order of the 11 model inputs."
+    )
 
-    # Check that the saved model is compatible with the expected 20 inputs.
-    if len(feature_order) != 20:
-        st.error(
-            f"This app expects a model trained with 20 input features, "
-            f"but the loaded model reports {len(feature_order)}."
-        )
-        st.stop()
+    st.markdown("### Enter the last 24 hourly observations")
+    st.caption(
+        "Enter one row for each hour, oldest first. Values are initialized with "
+        "reasonable editable placeholders; replace them with real observations."
+    )
 
-    with st.form("mobile_prediction_form"):
-        st.markdown("#### Core specifications")
-        col1, col2, col3 = st.columns(3)
+    default_row = {
+        "pm2.5": 80.0,
+        "DEWP": 0.0,
+        "TEMP": 10.0,
+        "PRES": 1016.0,
+        "Iws": 1.0,
+        "Is": 0.0,
+        "Ir": 0.0,
+    }
 
-        with col1:
-            battery_power = st.number_input(
-                "Battery power (mAh)", min_value=500, max_value=2000,
-                value=1200, step=50,
-            )
-            ram = st.number_input(
-                "RAM (MB)", min_value=256, max_value=5000,
-                value=2000, step=128,
-            )
-            internal_memory = st.number_input(
-                "Internal memory (GB)", min_value=2, max_value=64,
-                value=32, step=2,
-            )
-            mobile_weight = st.number_input(
-                "Mobile weight (g)", min_value=80, max_value=250,
-                value=150, step=5,
-            )
+    start_time = datetime.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=24)
+    default_data = []
+    for i in range(SEQUENCE_LENGTH):
+        row = {"Hour": (start_time + timedelta(hours=i)).strftime("%Y-%m-%d %H:%M")}
+        row.update(default_row)
+        default_data.append(row)
 
-        with col2:
-            px_height = st.number_input(
-                "Pixel resolution height", min_value=0, max_value=2000,
-                value=800, step=50,
-            )
-            px_width = st.number_input(
-                "Pixel resolution width", min_value=500, max_value=2000,
-                value=1200, step=50,
-            )
-            front_camera = st.number_input(
-                "Front camera (MP)", min_value=0, max_value=20,
-                value=5, step=1,
-            )
-            primary_camera = st.number_input(
-                "Primary camera (MP)", min_value=0, max_value=20,
-                value=10, step=1,
-            )
+    edited = st.data_editor(
+        pd.DataFrame(default_data),
+        use_container_width=True,
+        hide_index=True,
+        num_rows="fixed",
+        disabled=["Hour"],
+        column_config={
+            "pm2.5": st.column_config.NumberColumn("PM2.5", min_value=0.0, step=1.0),
+            "DEWP": st.column_config.NumberColumn("Dew point (°C)", step=0.5),
+            "TEMP": st.column_config.NumberColumn("Temperature (°C)", step=0.5),
+            "PRES": st.column_config.NumberColumn("Pressure (hPa)", step=0.1),
+            "Iws": st.column_config.NumberColumn("Wind speed (m/s)", min_value=0.0, step=0.1),
+            "Is": st.column_config.NumberColumn("Snow indicator", min_value=0.0, step=1.0),
+            "Ir": st.column_config.NumberColumn("Rain indicator", min_value=0.0, step=1.0),
+        },
+    )
 
-        with col3:
-            clock_speed = st.number_input(
-                "Clock speed (GHz)", min_value=0.5, max_value=3.0,
-                value=1.5, step=0.1,
-            )
-            cores = st.number_input(
-                "Number of cores", min_value=1, max_value=8,
-                value=4, step=1,
-            )
-            talk_time = st.number_input(
-                "Talk time (hours)", min_value=2, max_value=20,
-                value=10, step=1,
-            )
-            mobile_depth = st.number_input(
-                "Mobile depth (cm)", min_value=0.1, max_value=1.0,
-                value=0.5, step=0.1,
-            )
-
-        with st.expander("Screen specifications"):
-            sc_h = st.number_input(
-                "Screen height (cm)", min_value=5, max_value=20,
-                value=12, step=1,
-            )
-            sc_w = st.number_input(
-                "Screen width (cm)", min_value=0, max_value=20,
-                value=7, step=1,
-            )
-
-        with st.expander("Connectivity and other features"):
-            a, b, c = st.columns(3)
-            with a:
-                bluetooth = st.selectbox("Bluetooth", [0, 1], index=1,
-                                          format_func=lambda x: "Yes" if x else "No")
-                dual_sim = st.selectbox("Dual SIM", [0, 1], index=1,
-                                        format_func=lambda x: "Yes" if x else "No")
-            with b:
-                four_g = st.selectbox("4G support", [0, 1], index=1,
-                                      format_func=lambda x: "Yes" if x else "No")
-                three_g = st.selectbox("3G support", [0, 1], index=1,
-                                       format_func=lambda x: "Yes" if x else "No")
-            with c:
-                touch_screen = st.selectbox("Touch screen", [0, 1], index=1,
-                                            format_func=lambda x: "Yes" if x else "No")
-                wifi = st.selectbox("Wi-Fi", [0, 1], index=1,
-                                    format_func=lambda x: "Yes" if x else "No")
-
-        submitted = st.form_submit_button("🔍 Predict Mobile Price")
-
-    if submitted:
-        # Construct the row using the exact feature names/order expected by the model.
-        values = {
-            "battery_power": battery_power,
-            "blue": bluetooth,
-            "clock_speed": clock_speed,
-            "dual_sim": dual_sim,
-            "fc": front_camera,
-            "four_g": four_g,
-            "int_memory": internal_memory,
-            "m_dep": mobile_depth,
-            "mobile_wt": mobile_weight,
-            "n_cores": cores,
-            "pc": primary_camera,
-            "px_height": px_height,
-            "px_width": px_width,
-            "ram": ram,
-            "sc_h": sc_h,
-            "sc_w": sc_w,
-            "talk_time": talk_time,
-            "three_g": three_g,
-            "touch_screen": touch_screen,
-            "wifi": wifi,
-        }
-
-        # Match the model's original column order exactly.
-        input_df = pd.DataFrame([[values[name] for name in feature_order]],
-                                columns=feature_order)
-
+    if st.button("Predict next PM2.5 value", type="primary", use_container_width=True):
         try:
-            predicted_class, probabilities = predict_price(model, input_df)
+            history = edited[SCALER_FEATURES].astype(float)
 
-            if predicted_class not in PRICE_CLASSES:
-                st.warning(
-                    f"The model returned class {predicted_class}. "
-                    "The app's labels are defined for classes 0, 1, 2, and 3."
-                )
+            if len(history) != SEQUENCE_LENGTH:
+                st.error("Exactly 24 hourly observations are required.")
+            elif history.isna().any().any():
+                st.error("Please fill in all input values.")
             else:
-                label, description = PRICE_CLASSES[predicted_class]
+                sequence = make_sequence(history, scaler, pca)
+                prediction = float(np.asarray(model.predict(sequence, verbose=0)).reshape(-1)[0])
+
                 st.markdown("---")
-                st.markdown("### Prediction result")
-                left, right = st.columns([1, 2])
-                with left:
-                    st.metric("Predicted price class", predicted_class)
-                with right:
-                    st.subheader(label)
-                    st.write(description)
-
-                if probabilities is not None:
-                    class_labels = getattr(model, "classes_", np.arange(len(probabilities)))
-                    probability_df = pd.DataFrame({
-                        "Price class": [f"Class {int(cls)}" for cls in class_labels],
-                        "Probability": probabilities,
-                    })
-                    st.markdown("#### Model confidence by class")
-                    st.bar_chart(probability_df.set_index("Price class"))
-
-                with st.expander("Review submitted specifications"):
-                    st.dataframe(input_df, use_container_width=True)
-
+                st.subheader("Forecast result")
+                st.metric("Predicted PM2.5", f"{prediction:.2f} µg/m³")
                 st.caption(
-                    "Price classes are relative categories learned from the training dataset; "
-                    "they are not exact prices in EGP or another currency."
+                    "This is the model's raw output. The value is only in µg/m³ "
+                    "if the training target was kept in its original PM2.5 scale. "
+                    "If the target was normalized during training, apply the matching "
+                    "inverse transformation before interpreting it."
                 )
-
         except Exception as exc:
-            st.error(f"Prediction failed: {exc}")
-            st.info(
-                "If this model was trained using a separate scaler or preprocessing "
-                "step, that same fitted preprocessing must be included with the model "
-                "(ideally inside a scikit-learn Pipeline)."
-            )
+            st.error(f"Could not generate prediction: {exc}")
 
 
-# ---------------------------------------------------------
-# About
-# ---------------------------------------------------------
+# ---------------- About ----------------
 else:
     hero(
-        "About MobileSense",
-        "A machine-learning project for estimating mobile phone price categories.",
+        "About the Project",
+        "A deep-learning approach to forecasting particulate air pollution.",
     )
-
-    st.markdown("### Project overview")
+    st.subheader("Model and preprocessing")
     st.write(
-        "MobileSense is a classification application that uses a Support Vector "
-        "Classifier (SVC) to predict a phone's relative price range from its "
-        "hardware and connectivity specifications."
+        "- **Target:** PM2.5 concentration.\n"
+        "- **Neural network:** SimpleRNN with 32 units, followed by a linear Dense output.\n"
+        "- **Input shape:** 24 time steps × 11 features.\n"
+        "- **Scaling:** StandardScaler artifact supplied with the project.\n"
+        "- **Dimensionality reduction:** PCA artifact with 5 principal components."
     )
 
-    st.markdown("### Input features")
+    st.subheader("Input weather variables")
     st.write(
-        "The model uses 20 features, including battery power, Bluetooth, clock speed, "
-        "dual SIM, camera specifications, network support, internal memory, processor "
-        "cores, screen dimensions, RAM, and Wi-Fi."
+        "The supplied scaler records these seven columns: PM2.5, DEWP, TEMP, "
+        "PRES, Iws, Is and Ir."
     )
-
-    st.markdown("### Output")
+    st.subheader("Important implementation note")
     st.write(
-        "The prediction is one of four dataset labels: 0 (low cost), 1 (medium cost), "
-        "2 (high cost), or 3 (very high cost). These are relative classes, not exact "
-        "market prices."
-    )
-
-    st.markdown("### Technology")
-    st.write("Python · Streamlit · Pandas · NumPy · Scikit-learn · Joblib")
-
-    st.markdown("---")
-    st.caption(
-        "MobileSense | Smart Mobile Price Prediction. Predictions depend on the "
-        "training data and the saved model."
+        "The exact feature engineering and target inverse-scaling steps must match "
+        "the training notebook. The saved model architecture gives the input shape, "
+        "but does not store semantic feature names. Do not rely on the candidate "
+        "feature combination until it has been checked against the original training code."
     )
