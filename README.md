@@ -1,6 +1,6 @@
-# PM2.5 Prediction Using RNN
+#🌫️ PM2.5 Prediction Using RNN
 
-## Overview
+##📌 Overview
 
 This project focuses on predicting **PM2.5 (Fine Particulate Matter) concentrations** using Recurrent Neural Networks (RNNs) and time-series forecasting techniques.
 
@@ -8,7 +8,7 @@ The project includes a machine learning pipeline for processing air quality data
 
 The application allows users to provide recent observations and obtain a prediction of the next PM2.5 concentration value.
 
-## Project Objectives
+##🎯 Project Objectives
 
 - Analyze historical air quality data.
 - Apply preprocessing techniques to prepare time-series data.
@@ -16,7 +16,7 @@ The application allows users to provide recent observations and obtain a predict
 - Use previous observations to forecast future PM2.5 concentrations.
 - Build an interactive web application using Streamlit.
 
-## Model & Prediction Approach
+##🧠 Model & Prediction Approach
 
 The project uses a Recurrent Neural Network (RNN) to capture temporal patterns in historical PM2.5 measurements.
 
@@ -26,7 +26,7 @@ The model uses 24 consecutive observations as input to predict the next observat
 
 This approach allows the model to learn from recent historical patterns and use them to forecast future air quality levels.
 
-## Web Application
+##🖥️ Web Application
 
 A Streamlit application was developed to make the trained model accessible through a simple interactive interface.
 
@@ -36,7 +36,7 @@ A Streamlit application was developed to make the trained model accessible throu
 - Generate the next PM2.5 concentration prediction.
 - Display the predicted value through the application.
 
-## Technologies Used
+##🛠️ Technologies Used
 
 - **Python** – Main programming language.
 - **TensorFlow / Keras** – Deep learning model development.
@@ -62,7 +62,7 @@ The following visualization compares the actual PM2.5 values with the model's pr
 ![Actual vs Predicted PM2.5](results.png)
 
 
-## Repository Structure
+##📂 Repository Structure
 
 ```text
 PM2.5-Prediction/
@@ -73,11 +73,12 @@ PM2.5-Prediction/
 ├── pca.pkl                  # Saved PCA transformer
 ├── requirements.txt         # Project dependencies
 ├── README.md              # Project documentation
-├── pm25_rnn.ipynb       # Model development and experiments
+├── pm25_rnn.ipynb  # Model development and experiments
+├── results.png
 ```
 
 
-## Project Workflow
+##🔄 Project Workflow
 
 1. Data collection and exploration.
 2. Data preprocessing and preparation.
@@ -89,7 +90,7 @@ PM2.5-Prediction/
 
 
 
-## Contributors
+##👥 Contributors
 1- Tasnim Adel
 2- Salma Hazem
 3- Susanna Samy
