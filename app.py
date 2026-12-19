@@ -248,10 +248,23 @@ elif page == "PM2.5 Prediction":
                 st.error("Please fill in all input values.")
             else:
                 sequence = make_sequence(history, scaler, pca)
-                prediction = float(np.asarray(model.predict(sequence, verbose=0)).reshape(-1)[0])
+                raw_prediction = float(
+                    np.asarray(model.predict(sequence, verbose=0)).reshape(-1)[0]
+                )
+
+                # This clipping is valid only if the model output is already
+                # in the original PM2.5 unit (µg/m³). If the target was scaled
+                # during training, inverse-transform it BEFORE clipping.
+                prediction = max(0.0, raw_prediction)
 
                 st.markdown("---")
                 st.subheader("Forecast result")
+                if raw_prediction < 0:
+                    st.info(
+                        f"The model returned {raw_prediction:.2f}. "
+                        "Since PM2.5 concentration cannot be negative, the "
+                        "displayed value was limited to 0.00 µg/m³."
+                    )
                 st.metric("Predicted PM2.5", f"{prediction:.2f} µg/m³")
                 st.caption(
                     "This is the model's raw output. The value is only in µg/m³ "
