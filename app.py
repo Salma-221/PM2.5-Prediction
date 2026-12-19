@@ -38,3 +38,56 @@ st.markdown(
     [data-testid="stSidebar"] {
         background: #17324d;
     }
+
+    [data-testid="stSidebar"] * {
+        color: #ffffff !important;
+    }
+
+    .hero {
+        padding: 28px 32px;
+        border-radius: 18px;
+        background: linear-gradient(115deg, #17324d, #247b83);
+        color: white;
+        margin-bottom: 22px;
+    }
+
+    .hero h1 {
+        color: white;
+        margin: 0;
+        font-size: 2.25rem;
+    }
+
+    .hero p {
+        color: #e4f1f2;
+        margin: 8px 0 0 0;
+        font-size: 1.05rem;
+    }
+
+    div[data-testid="stMetric"] {
+        background: white;
+        padding: 14px;
+        border-radius: 12px;
+        border: 1px solid #e3eaee;
+    }
+
+    div.stButton > button[kind="primary"] {
+        background: #247b83;
+        border: 1px solid #247b83;
+        color: white;
+        border-radius: 9px;
+        font-weight: 600;
+    }
+
+    div.stButton > button[kind="primary"]:hover {
+        background: #17324d;
+        border-color: #17324d;
+        color: white;
+    }
+
+    h2, h3 {
+        color: #17324d;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
