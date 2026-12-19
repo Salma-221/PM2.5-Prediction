@@ -45,6 +45,23 @@ A Streamlit application was developed to make the trained model accessible throu
 - **Matplotlib & Seaborn** – Data visualization.
 - **Streamlit** – Interactive web application.
 
+## 📊 Results & Evaluation
+
+The RNN model was evaluated using appropriate regression metrics to measure its ability to predict future PM2.5 concentrations.
+
+| Evaluation Metric | Value |
+|---|---|
+| MAE |  11.96 |
+| RMSE | 21.21 |
+| R² Score | 0.947 |
+
+### Prediction Visualization
+
+The following visualization compares the actual PM2.5 values with the model's predicted values on the test dataset.
+
+![Actual vs Predicted PM2.5](results.png)
+
+
 ## Repository Structure
 
 ```text
@@ -55,10 +72,8 @@ PM2.5-Prediction/
 ├── scaler.pkl               # Saved scaler
 ├── pca.pkl                  # Saved PCA transformer
 ├── requirements.txt         # Project dependencies
-├── README.md                # Project documentation
-│
-└── notebooks/
-    └── pm25_rnn.ipynb       # Model development and experiments
+├── README.md              # Project documentation
+├── pm25_rnn.ipynb       # Model development and experiments
 ```
 
 
